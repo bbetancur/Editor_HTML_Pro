@@ -1,1 +1,78 @@
+name: Build macOS DMG for Editor HTML Pro
 
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build-macos-dmg:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pywebview pyinstaller
+
+      - name: Prepare macOS icon (.icns) if needed
+        run: |
+          if [ ! -f "editor_html_pro.icns" ] && [ -f "editor_html_pro.ico" ]; then
+            mkdir -p icon.iconset
+            sips -s format png -z 16 16 editor_html_pro.ico --out icon.iconset/icon_16x16.png
+            sips -s format png -z 32 32 editor_html_pro.ico --out icon.iconset/icon_16x16@2x.png
+            sips -s format png -z 32 32 editor_html_pro.ico --out icon.iconset/icon_32x32.png
+            sips -s format png -z 64 64 editor_html_pro.ico --out icon.iconset/icon_32x32@2x.png
+            sips -s format png -z 128 128 editor_html_pro.ico --out icon.iconset/icon_128x128.png
+            sips -s format png -z 256 256 editor_html_pro.ico --out icon.iconset/icon_128x128@2x.png
+            sips -s format png -z 256 256 editor_html_pro.ico --out icon.iconset/icon_256x256.png
+            sips -s format png -z 512 512 editor_html_pro.ico --out icon.iconset/icon_256x256@2x.png
+            sips -s format png -z 512 512 editor_html_pro.ico --out icon.iconset/icon_512x512.png
+            sips -s format png -z 1024 1024 editor_html_pro.ico --out icon.iconset/icon_512x512@2x.png
+            iconutil -c icns icon.iconset -o editor_html_pro.icns
+          fi
+
+      - name: Build macOS .app with PyInstaller
+        run: |
+          ICON_ARGS=()
+          if [ -f "editor_html_pro.icns" ]; then
+            ICON_ARGS+=(--icon "editor_html_pro.icns")
+          fi
+          DATA_ARGS=()
+          if [ -f "editor_html_pro.ico" ]; then
+            DATA_ARGS+=(--add-data "editor_html_pro.ico:.")
+          fi
+          if [ -f "editor_html_pro.icns" ]; then
+            DATA_ARGS+=(--add-data "editor_html_pro.icns:.")
+          fi
+          pyinstaller --noconfirm --clean --windowed \
+            --name "Editor HTML Pro" \
+            "${ICON_ARGS[@]}" \
+            "${DATA_ARGS[@]}" \
+            editor_html_pro.py
+
+      - name: Create .dmg image
+        run: |
+          mkdir -p dmg_staging
+          cp -R "dist/Editor HTML Pro.app" "dmg_staging/"
+          ln -s /Applications "dmg_staging/Applications"
+          hdiutil create -volname "Editor HTML Pro" \
+            -srcfolder "dmg_staging" \
+            -ov -format UDZO \
+            "Editor-HTML-Pro-macOS.dmg"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Editor-HTML-Pro-macOS-DMG
+          path: Editor-HTML-Pro-macOS.dmg
