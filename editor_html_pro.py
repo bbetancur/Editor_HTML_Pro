@@ -14,9 +14,7 @@ import platform
 import re
 import shutil
 import sys
-import tkinter as tk
 import urllib.parse
-from tkinter import filedialog
 import webview
 
 
@@ -1778,68 +1776,94 @@ class StudioApi:
             "os": platform.system(),
         }
 
+    def _extract_dialog_path(self, result):
+        if not result:
+            return None
+        if isinstance(result, (list, tuple)):
+            return result[0] if len(result) > 0 else None
+        if isinstance(result, str):
+            return result
+        return None
+
     def open_html_dialog(self):
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes("-topmost", True)
-        path = filedialog.askopenfilename(
-            title="Abrir archivo HTML",
-            filetypes=[("Archivos HTML", "*.html *.htm"), ("Todos los archivos", "*.*")],
-        )
-        root.destroy()
+        try:
+            if not self.window:
+                return {"ok": False, "error": "Ventana no inicializada"}
+            dialog_type = getattr(webview, "OPEN_DIALOG", 10)
+            if hasattr(webview, "FileDialog"):
+                dialog_type = webview.FileDialog.OPEN
+            res = self.window.create_file_dialog(
+                dialog_type,
+                directory=self.base_dir if os.path.isdir(self.base_dir) else os.path.expanduser("~"),
+                allow_multiple=False,
+                file_types=("Archivos HTML (*.html;*.htm)", "Todos los archivos (*.*)"),
+            )
+            path = self._extract_dialog_path(res)
+            if not path:
+                return {"ok": False}
 
-        if not path:
-            return {"ok": False}
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                content = f.read()
 
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
-            content = f.read()
-
-        self.current_file_path = os.path.abspath(path)
-        self.base_dir = os.path.dirname(self.current_file_path)
-        return {
-            "ok": True,
-            "path": self.current_file_path,
-            "base_url": self._to_file_url(self.base_dir),
-            "html": self.materialize_local_assets(content),
-        }
+            self.current_file_path = os.path.abspath(path)
+            self.base_dir = os.path.dirname(self.current_file_path)
+            return {
+                "ok": True,
+                "path": self.current_file_path,
+                "base_url": self._to_file_url(self.base_dir),
+                "html": self.materialize_local_assets(content),
+            }
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
 
     def save_html_dialog(self, html_content: str):
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes("-topmost", True)
-        initial_file = os.path.basename(self.current_file_path) if self.current_file_path else "index.html"
-        path = filedialog.asksaveasfilename(
-            title="Guardar archivo HTML",
-            initialdir=self.base_dir,
-            initialfile=initial_file,
-            defaultextension=".html",
-            filetypes=[("Archivos HTML", "*.html *.htm")],
-        )
-        root.destroy()
+        try:
+            if not self.window:
+                return {"ok": False, "error": "Ventana no inicializada"}
+            initial_file = os.path.basename(self.current_file_path) if self.current_file_path else "index.html"
+            dialog_type = getattr(webview, "SAVE_DIALOG", 20)
+            if hasattr(webview, "FileDialog"):
+                dialog_type = webview.FileDialog.SAVE
+            res = self.window.create_file_dialog(
+                dialog_type,
+                directory=self.base_dir if os.path.isdir(self.base_dir) else os.path.expanduser("~"),
+                save_filename=initial_file,
+                file_types=("Archivos HTML (*.html;*.htm)", "Todos los archivos (*.*)"),
+            )
+            path = self._extract_dialog_path(res)
+            if not path:
+                return {"ok": False}
 
-        if not path:
-            return {"ok": False}
+            if not os.path.splitext(path)[1]:
+                path += ".html"
 
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(html_content)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(html_content)
 
-        self.current_file_path = os.path.abspath(path)
-        self.base_dir = os.path.dirname(self.current_file_path)
-        return {"ok": True, "path": self.current_file_path}
+            self.current_file_path = os.path.abspath(path)
+            self.base_dir = os.path.dirname(self.current_file_path)
+            return {"ok": True, "path": self.current_file_path}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
 
     def pick_image_dialog(self):
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes("-topmost", True)
-        path = filedialog.askopenfilename(
-            title="Seleccionar imagen",
-            initialdir=self.base_dir,
-            filetypes=[("Imágenes", "*.png *.jpg *.jpeg *.webp *.gif *.svg"), ("Todos", "*.*")],
-        )
-        root.destroy()
-
-        if not path:
-            return {"ok": False}
+        try:
+            if not self.window:
+                return {"ok": False, "error": "Ventana no inicializada"}
+            dialog_type = getattr(webview, "OPEN_DIALOG", 10)
+            if hasattr(webview, "FileDialog"):
+                dialog_type = webview.FileDialog.OPEN
+            res = self.window.create_file_dialog(
+                dialog_type,
+                directory=self.base_dir if os.path.isdir(self.base_dir) else os.path.expanduser("~"),
+                allow_multiple=False,
+                file_types=("Imágenes (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.svg)", "Todos los archivos (*.*)"),
+            )
+            path = self._extract_dialog_path(res)
+            if not path:
+                return {"ok": False}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
 
         abs_base = os.path.abspath(self.base_dir)
         abs_img = os.path.abspath(path)
@@ -1988,12 +2012,18 @@ class StudioApi:
     def window_control(self, action: str):
         if not self.window:
             return
-        if action == "minimize":
-            self.window.minimize()
-        elif action == "maximize":
-            self.window.toggle_fullscreen()
-        elif action == "close":
-            self.window.destroy()
+        try:
+            if action == "minimize":
+                self.window.minimize()
+            elif action == "maximize":
+                if platform.system() == "Darwin":
+                    self.window.toggle_fullscreen()
+                else:
+                    self.window.toggle_fullscreen()
+            elif action == "close":
+                self.window.destroy()
+        except Exception:
+            pass
 
 
 def apply_windows_dark_titlebar(window_title: str):
@@ -2022,6 +2052,7 @@ def apply_windows_dark_titlebar(window_title: str):
 
 
 def main():
+    is_mac = platform.system() == "Darwin"
     api = StudioApi()
     win = webview.create_window(
         title="Editor HTML Pro",
@@ -2030,7 +2061,7 @@ def main():
         width=1440,
         height=900,
         min_size=(1024, 680),
-        frameless=True,
+        frameless=not is_mac,
         easy_drag=False,
         background_color="#090d16",
     )
